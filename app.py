@@ -1,62 +1,45 @@
-from flask import Flask, request, jsonify, render_template
-import pickle
-import numpy as np
-import os
+from pathlib import Path
+import math
 import joblib
-app = Flask(__name__)
 import pandas as pd
+from flask import Flask, jsonify, render_template, request
+from features import INPUT_COLUMNS
 
+ROOT = Path(__file__).resolve().parent
 
-model = joblib.load('gradient_boosting_model.pkl')
-scaler = joblib.load('scaler.pkl')
+def validate_input(data):
+    if not isinstance(data, dict): raise ValueError('Send a JSON object with all five fields.')
+    if set(data) != set(INPUT_COLUMNS): raise ValueError('Required fields: ' + ', '.join(INPUT_COLUMNS))
+    values = {}
+    for key in ('StudyTimeWeekly', 'Absences'):
+        value = data[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(key + ' must be a finite number.')
+        values[key] = value
+    if not 0 <= values['StudyTimeWeekly'] <= 20: raise ValueError('Study time must be between 0 and 20 hours per week (the training range).')
+    if not 0 <= values['Absences'] <= 30 or values['Absences'] != int(values['Absences']):
+        raise ValueError('Absences must be a whole number of days between 0 and 30.')
+    for key in ('Tutoring', 'Extracurricular', 'Volunteering'):
+        if data[key] not in ('Yes', 'No'): raise ValueError(key + ' must be Yes or No.')
+        values[key] = int(data[key] == 'Yes')
+    return pd.DataFrame([values], columns=INPUT_COLUMNS)
 
+def create_app(model=None):
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024
+    if model is None: model = joblib.load(ROOT / 'student_model.joblib')
 
+    @app.get('/')
+    def home(): return render_template('index.html')
 
-@app.route('/')
-def home():
-    return render_template('index.html')
+    @app.post('/predict')
+    def predict():
+        try: inputs = validate_input(request.get_json(silent=True))
+        except ValueError as error: return jsonify(error=str(error)), 400
+        predicted = float(model.predict(inputs)[0])
+        return jsonify(predicted_gpa=round(predicted, 2), scale='0–4',
+                       note='Dataset-based estimate, not an academic assessment.')
+    return app
 
-@app.route('/predict', methods=['POST'])
-def predict():
-    try:
-        data = request.get_json()
-        print("Received JSON:", data)  # Log data
-
-        # Extract values
-        study_time = data.get('StudyTimeWeekly', 0)
-        absences = data.get('AbsencesPercentage', 0)
-        tutoring = 1 if data.get('Tutoring', 'No') == 'Yes' else 0
-        extracurricular = 1 if data.get('Extracurricular', 'No') == 'Yes' else 0
-        volunteering = 1 if data.get('Volunteering', 'No') == 'Yes' else 0
-
-        # Interaction terms
-        study_time_absences = study_time * absences
-        study_time_volunteering = study_time * volunteering
-        extracurricular_volunteering = extracurricular * volunteering
-
-        # DataFrame for prediction
-        input_df = pd.DataFrame([{
-            'StudyTimeWeekly': study_time,
-            'AbsencesPercentage': absences,
-            'Tutoring': tutoring,
-            'Extracurricular': extracurricular,
-            'Volunteering': volunteering,
-            'StudyTimeAbsences': study_time_absences,
-            'StudyTimeVolunteering': study_time_volunteering,
-            'ExtracurricularVolunteering': extracurricular_volunteering
-        }])
-
-        print("Input DataFrame:", input_df)
-
-        # Scale and predict
-        scaled_features = scaler.transform(input_df)
-        predicted_gpa = model.predict(scaled_features)[0]
-
-        return jsonify({'predicted_gpa': round(predicted_gpa, 2)})
-
-    except Exception as e:
-        print(f"Error in /predict route: {e}")  # Print detailed error
-        return jsonify({'error': str(e)}), 500
-
-
-
+app = create_app()
+if __name__ == '__main__': app.run(host='127.0.0.1', port=5000)
