@@ -35,3 +35,7 @@ See [change notes](docs/CHANGES.md) for a walkthrough of the fix.
 ## Model comparison without touching the held-out test set
 
 Run `python evaluate_cv.py` to compare five-fold training-only CV R², MAE and RMSE (including variability) against a mean-GPA baseline. This script does not change the deployed model or the committed held-out evaluation. The results are not external-school validation or individual prediction intervals.
+
+## Vercel deployment
+
+Import this repository as a Flask project on Vercel. The deployed app uses the committed trusted model artifacts and local templates; training datasets and notebooks are excluded from the function bundle. No database or API key is required. Inference is a learning demo and must not be used for real-world assessments.

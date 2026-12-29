@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app.py": {
+      "includeFiles": "{templates/**,student_model.joblib}",
+      "excludeFiles": "{DATABASE/**,notebook/**,tests/**,docs/**,train.py,evaluate_cv.py}",
+      "maxDuration": 30
+    }
+  }
+}
