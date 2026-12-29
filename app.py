@@ -39,6 +39,20 @@ def create_app(model=None):
         predicted = float(model.predict(inputs)[0])
         return jsonify(predicted_gpa=round(predicted, 2), scale='0–4',
                        note='Dataset-based estimate, not an academic assessment.')
+    @app.post('/compare')
+    def compare():
+        payload = request.get_json(silent=True)
+        try:
+            if not isinstance(payload, dict) or set(payload) != {'baseline', 'scenario'}:
+                raise ValueError('Supply baseline and scenario profiles.')
+            base = validate_input(payload['baseline'])
+            scenario = validate_input(payload['scenario'])
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        values = model.predict(pd.concat([base, scenario], ignore_index=True))
+        before, after = (round(float(value), 2) for value in values)
+        return jsonify(baseline=before, scenario=after, delta=round(after-before, 2),
+                       note='Model comparison, not a causal estimate or academic assessment.')
     return app
 
 app = create_app()
