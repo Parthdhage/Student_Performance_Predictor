@@ -30,3 +30,16 @@ def test_missing_json_is_not_a_prediction():
 
 def test_form_posts_to_this_server():
     assert b"fetch('/predict'" in app.test_client().get('/').data
+
+
+def test_comparison_uses_same_model_and_validates_both_profiles():
+    client = app.test_client()
+    scenario = {**VALID, 'Absences': 1}
+    response = client.post('/compare', json={'baseline': VALID, 'scenario': scenario})
+    assert response.status_code == 200
+    baseline = client.post('/predict', json=VALID).json['predicted_gpa']
+    alternative = client.post('/predict', json=scenario).json['predicted_gpa']
+    assert response.json['baseline'] == baseline
+    assert response.json['scenario'] == alternative
+    assert response.json['delta'] == round(alternative - baseline, 2)
+    assert client.post('/compare', json={'baseline': VALID, 'scenario': {}}).status_code == 400
